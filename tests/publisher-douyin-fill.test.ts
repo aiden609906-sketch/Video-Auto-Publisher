@@ -377,6 +377,7 @@ test("bilibili cover upload fails when the cover editor cannot be completed", as
   };
 
   hooks.openCoverPanel = async () => undefined;
+  hooks.openBilibiliCoverPanel = async () => true;
   hooks.waitForImageInputs = async () => [input, input];
   hooks.clickBilibiliCoverCompleteButton = async () => false;
   hooks.waitForBilibiliCoverEditorClosed = async () => false;
@@ -431,6 +432,53 @@ test("bilibili completes its custom cover editor after both covers are uploaded"
     assert.equal(uploaded, true);
     assert.deepEqual(uploadedFiles, ["cover.png", "cover.png"]);
     assert.equal(await page.locator("html").getAttribute("data-cover-completed"), "true");
+    assert.equal(await page.locator(".bilibili-cover-editor").count(), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("bilibili opens the current add-cover control before uploading covers", async () => {
+  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const page = await browser.newPage();
+  const hooks = new Publisher("profiles", true) as unknown as Record<string, unknown>;
+  const uploadedFiles: string[] = [];
+  const input = {
+    setInputFiles: async (file: string) => {
+      uploadedFiles.push(file);
+    }
+  };
+
+  try {
+    await page.setContent(`
+      <section>
+        <div>\u5c01\u9762</div>
+        <button id="add-cover">+ \u6dfb\u52a0\u5c01\u9762</button>
+      </section>
+      <script>
+        document.querySelector('#add-cover').addEventListener('click', () => {
+          document.documentElement.setAttribute('data-add-cover-clicked', 'true');
+          const editor = document.createElement('div');
+          editor.className = 'bilibili-cover-editor';
+          editor.innerHTML = '<h2>\u5c01\u9762\u5236\u4f5c</h2><button id="cover-complete">\u5b8c\u6210</button>';
+          document.body.appendChild(editor);
+          document.querySelector('#cover-complete').addEventListener('click', () => editor.remove());
+        });
+      </script>
+    `);
+    hooks.waitForImageInputs = async () =>
+      (await page.locator(".bilibili-cover-editor").count()) > 0 ? [input, input] : [];
+
+    const uploaded = await (
+      hooks.uploadBilibiliCovers as (
+        page: unknown,
+        covers: { landscape: string | null; portrait: string | null }
+      ) => Promise<boolean>
+    )(page, { landscape: "cover.png", portrait: null });
+
+    assert.equal(uploaded, true);
+    assert.equal(await page.locator("html").getAttribute("data-add-cover-clicked"), "true");
+    assert.deepEqual(uploadedFiles, ["cover.png", "cover.png"]);
     assert.equal(await page.locator(".bilibili-cover-editor").count(), 0);
   } finally {
     await browser.close();

@@ -59,6 +59,7 @@ const WORD = {
   chooseCover: "\u9009\u62e9\u5c01\u9762",
   editCover: "\u7f16\u8f91\u5c01\u9762",
   uploadCover: "\u4e0a\u4f20\u5c01\u9762",
+  addCover: "\u6dfb\u52a0\u5c01\u9762",
   authorDeclaration: "\u4f5c\u8005\u58f0\u660e",
   creationDeclaration: "\u521b\u4f5c\u58f0\u660e",
   contentDeclaration: "\u5185\u5bb9\u58f0\u660e",
@@ -2334,7 +2335,7 @@ export class Publisher {
   }
 
   private async uploadBilibiliCovers(page: Page, covers: CoverPaths) {
-    await this.openCoverPanel(page);
+    if (!(await this.openBilibiliCoverPanel(page, 10_000))) return false;
     const inputs = await this.waitForImageInputs(page, 30_000);
     if (!inputs.length) return false;
 
@@ -2355,6 +2356,20 @@ export class Publisher {
     const completed = await this.clickBilibiliCoverCompleteButton(page, 10_000);
     if (!completed) return false;
     return this.waitForBilibiliCoverEditorClosed(page, 10_000);
+  }
+
+  private async openBilibiliCoverPanel(page: Page, timeoutMs: number) {
+    await this.scrollCoverSectionIntoView(page);
+    const started = Date.now();
+    while (Date.now() - started < timeoutMs) {
+      if (await this.hasBilibiliCoverEditor(page)) return true;
+      const remainingMs = timeoutMs - (Date.now() - started);
+      if (remainingMs <= 0) break;
+      await this.clickVisibleText(page, WORD.addCover, Math.min(1500, remainingMs));
+      if (await this.hasBilibiliCoverEditor(page)) return true;
+      await page.waitForTimeout(300);
+    }
+    return false;
   }
 
   private async clickBilibiliCoverCompleteButton(page: Page, timeoutMs: number) {
