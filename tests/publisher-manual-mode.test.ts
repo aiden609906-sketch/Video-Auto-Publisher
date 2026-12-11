@@ -11,18 +11,20 @@ test("other platforms keep managed browser publish mode", () => {
   assert.equal(getPublishMode("douyin"), "managed");
   assert.equal(getPublishMode("kuaishou"), "managed");
   assert.equal(getPublishMode("bilibili"), "managed");
+  assert.equal(getPublishMode("wechat"), "managed");
 });
 
 test("AI declaration is selected only for managed video platforms", () => {
   assert.equal(shouldSelectAiDeclaration("douyin"), true);
   assert.equal(shouldSelectAiDeclaration("kuaishou"), true);
   assert.equal(shouldSelectAiDeclaration("bilibili"), true);
+  assert.equal(shouldSelectAiDeclaration("wechat"), true);
   assert.equal(shouldSelectAiDeclaration("xiaohongshu"), false);
 });
 
 test("manual publish browser launch uses the selected account profile", () => {
   const profileDir = path.join("data", "browser-profiles", "accounts", "xiaohongshu", "account-123");
-  const apps = buildManualBrowserApps(profileDir);
+  const apps = buildManualBrowserApps(profileDir, "win32");
 
   assert.deepEqual(
     apps.map((app) => app.name),

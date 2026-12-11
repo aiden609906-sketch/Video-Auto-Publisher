@@ -1,10 +1,11 @@
+import { browserOptions } from "./browser-options.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { Publisher } from "../src/server/publisher.js";
 
 test("kuaishou AI declaration selects the AI generated option in a real dropdown DOM", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -73,7 +74,7 @@ test("kuaishou AI declaration selects the AI generated option in a real dropdown
 });
 
 test("kuaishou AI declaration does not succeed when the author row value is unchanged", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -129,7 +130,7 @@ test("kuaishou AI declaration does not succeed when the author row value is unch
 });
 
 test("bilibili AI declaration opens the creation declaration dropdown and verifies the selected row", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -190,7 +191,7 @@ test("bilibili AI declaration opens the creation declaration dropdown and verifi
 });
 
 test("bilibili AI declaration ignores the artificial-intelligence category below an unselected declaration", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -220,7 +221,7 @@ test("bilibili AI declaration ignores the artificial-intelligence category below
 });
 
 test("bilibili AI declaration accepts the actual selected text outside generic select wrappers", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -250,7 +251,7 @@ test("bilibili AI declaration accepts the actual selected text outside generic s
 });
 
 test("bilibili AI declaration accepts its unique selected value when the page layout separates it from the label box", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -275,7 +276,7 @@ test("bilibili AI declaration accepts its unique selected value when the page la
 });
 
 test("bilibili AI declaration reads the selected value rendered by an input control", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`

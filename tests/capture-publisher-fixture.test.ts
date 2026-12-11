@@ -1,6 +1,7 @@
+import { browserOptions } from "./browser-options.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -28,7 +29,7 @@ function runCaptureCli(configFile: string) {
 }
 
 test("fixture sanitizer removes secrets, media, and user content", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(
@@ -46,7 +47,7 @@ test("fixture sanitizer removes secrets, media, and user content", async () => {
 });
 
 test("fixture sanitizer removes sensitive metadata and non-allowlisted attributes", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(
@@ -66,7 +67,7 @@ test("fixture sanitizer removes sensitive metadata and non-allowlisted attribute
 });
 
 test("fixture sanitizer fails closed on template contents", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(
@@ -83,7 +84,7 @@ test("fixture sanitizer fails closed on template contents", async () => {
 });
 
 test("fixture sanitizer rejects caller text outside the fixed UI vocabulary", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(
@@ -99,7 +100,7 @@ test("fixture sanitizer rejects caller text outside the fixed UI vocabulary", as
 test("ARIA ID references are not retained as structural values", async () => {
   assert.equal(isSafeRetainedTextAttributeValue("private-control-id"), false);
 
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent('<section id="form"><button aria-controls="private-control-id" aria-labelledby="private-label-id">发布</button></section>');
@@ -113,7 +114,7 @@ test("ARIA ID references are not retained as structural values", async () => {
 });
 
 test("fixture capture CLI refuses configs without an explicit fixture directory", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "publisher-fixture-cli-"));
+  const directory = await mkdtemp(path.join(await realpath(tmpdir()), "publisher-fixture-cli-"));
   const configFile = path.join(directory, "capture.json");
   try {
     await writeFile(configFile, "{}", "utf8");
@@ -134,7 +135,7 @@ test("fixture output paths stay inside the repository Douyin fixture root", asyn
   assert.equal(typeof captureModule.resolveFixtureOutputPath, "function");
   const resolveFixtureOutputPath = captureModule.resolveFixtureOutputPath!;
   const fixtureRoot = path.resolve("tests", "fixtures", "publisher", "douyin");
-  const directory = await mkdtemp(path.join(tmpdir(), "publisher-fixture-path-"));
+  const directory = await mkdtemp(path.join(await realpath(tmpdir()), "publisher-fixture-path-"));
   const alias = path.join(directory, "fixture-alias");
   try {
     await symlink(fixtureRoot, alias, "junction");
@@ -154,7 +155,7 @@ test("fixture root rejects a junction component that resolves outside the reposi
     assertSafeFixtureRoot?: (repositoryRoot: string, fixtureRoot: string) => Promise<void>;
   };
   assert.equal(typeof captureModule.assertSafeFixtureRoot, "function");
-  const directory = await mkdtemp(path.join(tmpdir(), "publisher-fixture-root-"));
+  const directory = await mkdtemp(path.join(await realpath(tmpdir()), "publisher-fixture-root-"));
   const repositoryRoot = path.join(directory, "repository");
   const fixtureParent = path.join(repositoryRoot, "tests", "fixtures", "publisher");
   const outsideRoot = path.join(directory, "outside");
@@ -181,7 +182,7 @@ test("atomic fixture write refuses a target replaced by a junction before commit
     }) => Promise<void>;
   };
   assert.equal(typeof captureModule.writeFixtureAtomically, "function");
-  const directory = await mkdtemp(path.join(tmpdir(), "publisher-fixture-commit-"));
+  const directory = await mkdtemp(path.join(await realpath(tmpdir()), "publisher-fixture-commit-"));
   const repositoryRoot = path.join(directory, "repository");
   const fixtureRoot = path.join(repositoryRoot, "tests", "fixtures", "publisher", "douyin");
   const outsideRoot = path.join(directory, "outside");
@@ -218,7 +219,7 @@ test("atomic fixture write creates a new controlled fixture and refuses overwrit
       html: string;
     }) => Promise<void>;
   };
-  const directory = await mkdtemp(path.join(tmpdir(), "publisher-fixture-create-"));
+  const directory = await mkdtemp(path.join(await realpath(tmpdir()), "publisher-fixture-create-"));
   const repositoryRoot = path.join(directory, "repository");
   const fixtureRoot = path.join(repositoryRoot, "tests", "fixtures", "publisher", "douyin");
   const target = path.join(fixtureRoot, "state.html");
@@ -258,7 +259,7 @@ test("concurrent fixture writers atomically create without clobbering", async ()
       beforeCommit?: () => Promise<void>;
     }) => Promise<void>;
   };
-  const directory = await mkdtemp(path.join(tmpdir(), "publisher-fixture-race-"));
+  const directory = await mkdtemp(path.join(await realpath(tmpdir()), "publisher-fixture-race-"));
   const repositoryRoot = path.join(directory, "repository");
   const fixtureRoot = path.join(repositoryRoot, "tests", "fixtures", "publisher", "douyin");
   const target = path.join(fixtureRoot, "state.html");
@@ -314,7 +315,7 @@ test("committed Douyin fixtures are scoped, sanitized, and state-distinct", asyn
 
   const fixedUiVocabulary = new Set(["[redacted]", ...DOUYIN_FIXED_UI_TEXT]);
   const fixedUiTokens = [...fixedUiVocabulary].sort((left, right) => right.length - left.length);
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   const serializedStates: string[] = [];
   try {

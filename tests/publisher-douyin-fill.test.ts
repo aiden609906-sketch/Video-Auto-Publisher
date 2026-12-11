@@ -1,3 +1,4 @@
+import { browserOptions } from "./browser-options.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -23,7 +24,7 @@ function makeDouyinPost(): PlatformPost {
 }
 
 test("Publisher.open delegates Douyin to the V3 workflow and derives legacy compatibility fields", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const context = await browser.newContext();
   const fixture = await readFile(path.resolve("tests/fixtures/publisher/douyin/ready-before-publish.html"), "utf8");
   await context.addInitScript((readyFixture) => {
@@ -96,7 +97,7 @@ test("Publisher.open delegates Douyin to the V3 workflow and derives legacy comp
 });
 
 test("douyin cover readiness ignores unrelated AI recommendation generation", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   const hooks = new Publisher("profiles", true) as unknown as Record<string, unknown>;
   try {
@@ -392,7 +393,7 @@ test("bilibili cover upload fails when the cover editor cannot be completed", as
 });
 
 test("bilibili completes its custom cover editor after both covers are uploaded", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   const hooks = new Publisher("profiles", true) as unknown as Record<string, unknown>;
   const uploadedFiles: string[] = [];
@@ -439,7 +440,7 @@ test("bilibili completes its custom cover editor after both covers are uploaded"
 });
 
 test("bilibili opens the current add-cover control before uploading covers", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   const hooks = new Publisher("profiles", true) as unknown as Record<string, unknown>;
   const uploadedFiles: string[] = [];

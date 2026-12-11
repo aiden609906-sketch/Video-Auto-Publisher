@@ -1,10 +1,11 @@
+import { browserOptions } from "./browser-options.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { Publisher } from "../src/server/publisher.js";
 
 test("kuaishou cover dialog detection includes the upload-cover tab", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -35,7 +36,7 @@ test("kuaishou cover dialog detection includes the upload-cover tab", async () =
 });
 
 test("kuaishou cover confirmation clicks the upload-cover modal confirm button", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -77,7 +78,7 @@ test("kuaishou cover confirmation clicks the upload-cover modal confirm button",
 });
 
 test("kuaishou cover confirmation does not click confirm without an uploaded image preview", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -119,7 +120,7 @@ test("kuaishou cover confirmation does not click confirm without an uploaded ima
 });
 
 test("kuaishou upload preview detection ignores capture-tab canvas frames", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -155,7 +156,7 @@ test("kuaishou upload preview detection ignores capture-tab canvas frames", asyn
 });
 
 test("kuaishou upload preview detection accepts the clear-upload marker after file upload", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -188,7 +189,7 @@ test("kuaishou upload preview detection accepts the clear-upload marker after fi
 });
 
 test("kuaishou upload-cover tab click reveals the image input", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -230,7 +231,7 @@ test("kuaishou upload-cover tab click reveals the image input", async () => {
 });
 
 test("kuaishou upload-cover tab click works when the tab is outside modal content", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -269,7 +270,7 @@ test("kuaishou upload-cover tab click works when the tab is outside modal conten
 });
 
 test("kuaishou upload-cover tab click targets the right half when capture and upload labels share one element", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -330,7 +331,7 @@ test("kuaishou cover upload leaves the dialog open when upload cannot complete",
 });
 
 test("kuaishou cover upload uses filechooser when upload-cover tab opens a native picker", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -369,7 +370,7 @@ test("kuaishou cover upload uses filechooser when upload-cover tab opens a nativ
 });
 
 test("kuaishou cover upload waits for a delayed upload-cover filechooser", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -408,7 +409,7 @@ test("kuaishou cover upload waits for a delayed upload-cover filechooser", async
 });
 
 test("kuaishou cover upload clicks only the upload panel trigger when the tab does not open a picker", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -465,7 +466,7 @@ test("kuaishou cover upload clicks only the upload panel trigger when the tab do
 });
 
 test("kuaishou cover upload does not write to an inactive hidden image input", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -506,7 +507,7 @@ test("kuaishou cover upload does not write to an inactive hidden image input", a
 });
 
 test("kuaishou cover upload does not switch back to capture after selecting upload-cover tab", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
@@ -550,7 +551,7 @@ test("kuaishou cover upload does not switch back to capture after selecting uplo
 });
 
 test("kuaishou full cover upload flow closes modal after filechooser upload and confirm", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage();
   try {
     await page.setContent(`
