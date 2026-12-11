@@ -1,4 +1,4 @@
-export const PLATFORMS = ["douyin", "xiaohongshu", "kuaishou", "bilibili"] as const;
+export const PLATFORMS = ["douyin", "xiaohongshu", "kuaishou", "bilibili", "wechat"] as const;
 
 export type Platform = (typeof PLATFORMS)[number];
 export type PublishStage = "page" | "video" | "title" | "body" | "topics" | "cover" | "declaration" | "ready";
@@ -157,5 +157,6 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   douyin: "抖音",
   xiaohongshu: "小红书",
   kuaishou: "快手",
-  bilibili: "B站"
+  bilibili: "B站",
+  wechat: "微信视频号"
 };
