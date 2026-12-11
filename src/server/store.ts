@@ -238,11 +238,27 @@ export class Store {
     this.data.settings ||= structuredClone(initialData.settings);
     this.data.settings.defaultStyle ||= initialData.settings.defaultStyle;
     this.data.settings.defaultPlatforms ||= [...PLATFORMS];
+    const previousPlatforms = PLATFORMS.filter(platform => platform !== "wechat");
+    if (this.data.settings.defaultPlatforms.length === previousPlatforms.length &&
+        previousPlatforms.every(platform => this.data.settings.defaultPlatforms.includes(platform))) {
+      this.data.settings.defaultPlatforms.push("wechat");
+    }
     for (const video of this.data.videos) {
       video.covers ||= {
         landscape: null,
         portrait: null
       };
+      // Add newly supported platforms without changing existing posts or archival state.
+      for (const platform of PLATFORMS) {
+        if (video.posts.some((post) => post.platform === platform)) continue;
+        const enabled = video.status !== "posted";
+        video.posts.push({
+          id: randomUUID(), videoId: video.id, platform,
+          accountId: defaultAccountId(platform), enabled,
+          title: "", body: "", hashtags: [],
+          status: enabled ? "pending" : "skipped", lastError: null
+        });
+      }
       for (const post of video.posts) {
         const accountId = "accountId" in post ? post.accountId : "";
         const account = this.data.accounts.find((item) => item.id === accountId);
