@@ -12,14 +12,15 @@ test("ensureDefaultAccounts creates one stable default account per platform", ()
   const now = "2026-06-19T00:00:00.000Z";
   const accounts = ensureDefaultAccounts([], now);
 
-  assert.equal(accounts.length, 4);
+  assert.equal(accounts.length, 5);
   assert.deepEqual(
     accounts.map((account) => [account.platform, account.id, account.name, account.isDefault]),
     [
       ["douyin", "default-douyin", "默认账号", true],
       ["xiaohongshu", "default-xiaohongshu", "默认账号", true],
       ["kuaishou", "default-kuaishou", "默认账号", true],
-      ["bilibili", "default-bilibili", "默认账号", true]
+      ["bilibili", "default-bilibili", "默认账号", true],
+      ["wechat", "default-wechat", "默认账号", true]
     ]
   );
 });

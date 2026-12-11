@@ -1,3 +1,4 @@
+import { browserOptions } from "./browser-options.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -20,7 +21,7 @@ function makePost(): PlatformPost {
 }
 
 test("douyin fills intro and creates topic chips in the current creator layout", async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch(browserOptions);
   const page = await browser.newPage({ viewport: { width: 1710, height: 1278 } });
   try {
     await page.setContent(`

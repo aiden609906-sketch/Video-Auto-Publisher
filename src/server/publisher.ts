@@ -6,42 +6,46 @@ import openExternal from "open";
 import { chromium, type BrowserContext, type FileChooser, type Locator, type Page } from "playwright-core";
 import type { Platform, PlatformPost } from "../shared/types.js";
 import { getProfileDir } from "./account-matrix.js";
+import { BROWSER_CHANNELS, detectBrowsers } from "./browser-installations.js";
 import { formatPostText } from "./copy.js";
 import { PublishAccountLock } from "./publish/account-lock.js";
 import { createWorkflowPage } from "./publish/page-owner.js";
 import { DOUYIN_ADAPTER_VERSION, DouyinAdapter } from "./publish/adapters/douyin.js";
+import { WECHAT_ADAPTER_VERSION, WechatAdapter } from "./publish/adapters/wechat.js";
 import { PublishWorkflow } from "./publish/workflow.js";
 import { toLegacyPrefillResult } from "./publish/types.js";
 
-const PLATFORM_URLS: Record<Platform, string> = {
+export const PLATFORM_URLS: Record<Platform, string> = {
   douyin: "https://creator.douyin.com/creator-micro/content/upload",
   xiaohongshu: "https://creator.xiaohongshu.com/publish/publish",
   kuaishou: "https://cp.kuaishou.com/article/publish/video",
-  bilibili: "https://member.bilibili.com/platform/upload/video/frame"
+  bilibili: "https://member.bilibili.com/platform/upload/video/frame",
+  wechat: "https://channels.weixin.qq.com/platform/post/create"
 };
 
 export const ADAPTER_VERSIONS: Record<Platform, string> = {
   douyin: DOUYIN_ADAPTER_VERSION,
   xiaohongshu: "2026.06.25-manual-profile-v1",
   kuaishou: "2026.07.05-kuaishou-cover-real-page-v20",
-  bilibili: "2026.07.05-bilibili-ai-declaration-real-page-v2"
+  bilibili: "2026.07.05-bilibili-ai-declaration-real-page-v2",
+  wechat: WECHAT_ADAPTER_VERSION
 };
 
-export const BROWSER_CHANNELS = ["msedge", "chrome"] as const;
+export { BROWSER_CHANNELS } from "./browser-installations.js";
 export type PublishMode = "managed" | "manual";
-export type ManualBrowserApp = { name: (typeof BROWSER_CHANNELS)[number]; arguments: string[] };
+export type ManualBrowserApp = { name: string; arguments: string[] };
 
 export function getPublishMode(platform: Platform): PublishMode {
   return platform === "xiaohongshu" ? "manual" : "managed";
 }
 
 export function shouldSelectAiDeclaration(platform: Platform) {
-  return platform === "douyin" || platform === "kuaishou" || platform === "bilibili";
+  return platform === "douyin" || platform === "kuaishou" || platform === "bilibili" || platform === "wechat";
 }
 
-export function buildManualBrowserApps(profileDir: string): ManualBrowserApp[] {
+export function buildManualBrowserApps(profileDir: string, platform: NodeJS.Platform = process.platform): ManualBrowserApp[] {
   return BROWSER_CHANNELS.map((name) => ({
-    name,
+    name: platform === "darwin" ? (name === "msedge" ? "Microsoft Edge" : "Google Chrome") : name,
     arguments: [`--user-data-dir=${profileDir}`, "--no-first-run", "--new-window"]
   }));
 }
@@ -94,6 +98,7 @@ export type PublisherDependencies = {
 };
 
 const FIELD_SELECTORS: Record<Platform, { title: string[]; body: string[]; tags: string[] }> = {
+  wechat: { title: [], body: [], tags: [] },
   douyin: {
     title: [`input[maxlength="30"]`, `input[placeholder*="${WORD.title}"]`],
     body: [`[contenteditable="true"][data-placeholder*="${WORD.workIntro}"]`],
@@ -185,6 +190,16 @@ export class Publisher {
       try {
       await page.goto(PLATFORM_URLS[platform], { waitUntil: "domcontentloaded", timeout: 45_000 });
       await page.bringToFront();
+
+      if (platform === "wechat") {
+        const adapter = new WechatAdapter(page, {
+          onStageStart: (stage) => reportProgress(`微信视频号：${stage}`)
+        });
+        const outcome = await new PublishWorkflow(adapter).run({
+          platform, accountId, filePath, post: { ...post, platform }, covers
+        });
+        return { ...outcome, ...toLegacyPrefillResult(outcome, true) };
+      }
 
       if (platform === "douyin") {
         const adapter = new DouyinAdapter(page, {
@@ -321,7 +336,13 @@ export class Publisher {
     await mkdir(profileDir, { recursive: true });
 
     reportProgress("\u6b63\u5728\u6253\u5f00\u5f53\u524d\u8d26\u53f7\u7684\u72ec\u7acb\u6d4f\u89c8\u5668\u53d1\u5e03\u9875");
-    await openExternal(PLATFORM_URLS[platform], { app: buildManualBrowserApps(profileDir) });
+    let apps = buildManualBrowserApps(profileDir);
+    if (process.platform === "darwin") {
+      const installed = (await detectBrowsers()).filter(browser => browser.available);
+      apps = installed.map(browser => ({ name: browser.path!.split("/Contents/MacOS/")[0], arguments: [`--user-data-dir=${profileDir}`, "--no-first-run", "--new-window"] }));
+      if (!apps.length) throw new Error("请先安装 Google Chrome 或 Microsoft Edge");
+    }
+    await openExternal(PLATFORM_URLS[platform], { app: apps, newInstance: true });
 
     const folders = new Set([path.dirname(filePath)]);
     for (const coverPath of [covers.landscape, covers.portrait]) {
@@ -501,7 +522,7 @@ export class Publisher {
           continue;
         }
         await input.click({ timeout: 1000 }).catch(() => undefined);
-        await page.keyboard.press("Control+A").catch(() => undefined);
+        await page.keyboard.press((process.platform === "darwin" ? "Meta+A" : "Control+A")).catch(() => undefined);
         await page.keyboard.press("Backspace").catch(() => undefined);
         await page.keyboard.insertText(tag);
         await page.waitForTimeout(250);
@@ -643,7 +664,7 @@ export class Publisher {
         return false;
       }
       await locator.click({ timeout: actionTimeoutMs });
-      await page.keyboard.press("Control+A").catch(() => undefined);
+      await page.keyboard.press((process.platform === "darwin" ? "Meta+A" : "Control+A")).catch(() => undefined);
       await page.keyboard.insertText(value);
       await locator.evaluate((element) => {
         element.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
@@ -2689,7 +2710,7 @@ export class Publisher {
     try {
       await locator.scrollIntoViewIfNeeded({ timeout: actionTimeoutMs }).catch(() => undefined);
       await locator.click({ timeout: actionTimeoutMs });
-      await page.keyboard.press("Control+A").catch(() => undefined);
+      await page.keyboard.press((process.platform === "darwin" ? "Meta+A" : "Control+A")).catch(() => undefined);
       await page.keyboard.press("Backspace").catch(() => undefined);
       await page.keyboard.insertText(value);
       await locator.evaluate((element) => {
@@ -2723,9 +2744,9 @@ export class Publisher {
     try {
       await clipboard.write(value);
       await locator.click({ timeout: actionTimeoutMs });
-      await page.keyboard.press("Control+A").catch(() => undefined);
+      await page.keyboard.press((process.platform === "darwin" ? "Meta+A" : "Control+A")).catch(() => undefined);
       await page.keyboard.press("Backspace").catch(() => undefined);
-      await page.keyboard.press("Control+V").catch(() => undefined);
+      await page.keyboard.press((process.platform === "darwin" ? "Meta+V" : "Control+V")).catch(() => undefined);
       await page.waitForTimeout(200);
       await locator
         .evaluate((element) => {
@@ -2905,6 +2926,8 @@ export class Publisher {
           if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity || "1") <= 0.01) return false;
           if (element.closest('[contenteditable="true"], textarea, [role="textbox"]')) return false;
           const text = (element.textContent || "").replace(/\s+/g, " ").trim();
+          // The add-topic toolbar is a trigger, not an open suggestion popup.
+          if (/^#?\s*添加话题/.test(text)) return false;
           return /^#\s*\S+/.test(text);
         });
       })
@@ -3042,10 +3065,12 @@ export class Publisher {
     const profileDir = getProfileDir(this.profilesDir, platform, accountId);
     await mkdir(profileDir, { recursive: true });
     let lastError: unknown = null;
+    const installations = process.platform === "darwin" ? await detectBrowsers() : [];
     for (const channel of await this.browserChannelsForProfile(profileDir)) {
       try {
         const context = await chromium.launchPersistentContext(profileDir, {
           channel,
+          executablePath: installations.find(browser => browser.channel === channel)?.path || undefined,
           headless: this.headless,
           viewport: null,
           args: ["--start-maximized"]
@@ -3073,8 +3098,8 @@ export class Publisher {
     const bytes = await readFile(path.join(profileDir, "Last Browser")).catch(() => null);
     if (!bytes?.length) return null;
     const text = `${bytes.toString("utf16le")}\n${bytes.toString("utf8")}`.replace(/\0/g, "").toLowerCase();
-    if (text.includes("msedge.exe") || text.includes("microsoft\\edge")) return "msedge";
-    if (text.includes("chrome.exe") || text.includes("google\\chrome")) return "chrome";
+    if (text.includes("msedge.exe") || text.includes("microsoft\\edge") || text.includes("microsoft edge.app/")) return "msedge";
+    if (text.includes("chrome.exe") || text.includes("google\\chrome") || text.includes("google chrome.app/")) return "chrome";
     return null;
   }
 

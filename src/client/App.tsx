@@ -811,7 +811,7 @@ export function App() {
             { label: "正文", done: result.bodyPrefilled, expected: true },
             { label: "话题", done: result.tagsPrefilled, expected: true },
             { label: "封面", done: result.coverPrefilled, expected: true },
-            { label: "作者声明", done: result.declarationPrefilled, expected: ["douyin", "kuaishou", "bilibili"].includes(platform) }
+            { label: "作者声明", done: result.declarationPrefilled, expected: ["douyin", "kuaishou", "bilibili", "wechat"].includes(platform) }
           ].filter((field) => field.expected);
           const filled = fields.filter((field) => field.done).map((field) => field.label);
           const missing = fields.filter((field) => !field.done).map((field) => field.label);

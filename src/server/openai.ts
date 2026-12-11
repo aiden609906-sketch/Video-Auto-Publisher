@@ -8,8 +8,8 @@ const schema = {
   properties: {
     posts: {
       type: "array",
-      minItems: 4,
-      maxItems: 4,
+      minItems: PLATFORMS.length,
+      maxItems: PLATFORMS.length,
       items: {
         type: "object",
         additionalProperties: false,
@@ -172,7 +172,8 @@ export class DraftGenerator {
           `视频文件名：${video.filename}`,
           `用户备注：${video.note || "无"}`,
           `文案风格：${style}`,
-          "分别为 douyin、xiaohongshu、kuaishou、bilibili 生成标题、正文和3-8个话题词。",
+          `分别为 ${PLATFORMS.join("、")} 生成标题、正文和3-8个话题词。`,
+          "wechat 是微信视频号，标题使用6-16个字符的简洁短标题，正文保留完整信息。",
           "话题示例风格：codex、AI工具教程、报错解决、效率工具。",
           "不要使用平台名、视频分享、热门、上热门、推荐这类泛标签。"
         ].join("\n")

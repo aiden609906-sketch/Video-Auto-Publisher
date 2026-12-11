@@ -1,3 +1,4 @@
+import { browserOptions } from "./browser-options.js";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat as fileStat, utimes, writeFile } from "node:fs/promises";
@@ -12,7 +13,7 @@ const DOUYIN_UPLOAD_URL = "https://creator.douyin.com/creator-micro/content/uplo
 let browser: Browser;
 
 before(async () => {
-  browser = await chromium.launch({ channel: "msedge", headless: true });
+  browser = await chromium.launch(browserOptions);
 });
 
 after(async () => {
