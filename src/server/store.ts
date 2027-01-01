@@ -6,6 +6,7 @@ import {
   type AppData,
   type CoverImage,
   type CoverOrientation,
+  type DraftMode,
   type VideoCovers,
   type Platform,
   type PlatformPost,
@@ -19,6 +20,7 @@ const initialData: AppData = {
   accounts: ensureDefaultAccounts([]),
   videos: [],
   settings: {
+    draftMode: "ai",
     defaultStyle: "简洁、自然、有吸引力，不夸张，不使用违禁或绝对化表达",
     defaultPlatforms: [...PLATFORMS]
   }
@@ -53,8 +55,12 @@ export class Store {
     return this.data.videos.find((video) => video.sha256 === sha256);
   }
 
-  getSettings() {
-    return structuredClone(this.data.settings);
+  getSettings(): AppData["settings"] & { draftMode: DraftMode } {
+    const cloned = structuredClone(this.data.settings);
+    return {
+      ...cloned,
+      draftMode: cloned.draftMode === "manual" ? "manual" : "ai"
+    };
   }
 
   listAccounts() {
@@ -145,6 +151,7 @@ export class Store {
       ...input,
       status: "detected",
       note: "",
+      manualCopy: "",
       covers: {
         landscape: null,
         portrait: null
@@ -158,7 +165,7 @@ export class Store {
     return video;
   }
 
-  async updateVideo(id: string, patch: Partial<Pick<VideoTask, "status" | "note" | "filePath">>) {
+  async updateVideo(id: string, patch: Partial<Pick<VideoTask, "status" | "note" | "manualCopy" | "filePath">>) {
     const video = this.requireVideo(id);
     Object.assign(video, patch, { updatedAt: new Date().toISOString() });
     await this.persist();
@@ -211,8 +218,15 @@ export class Store {
     return video;
   }
 
-  async applyDrafts(videoId: string, drafts: Array<Pick<PlatformPost, "platform" | "title" | "body" | "hashtags">>) {
+  async applyDrafts(
+    videoId: string,
+    drafts: Array<Pick<PlatformPost, "platform" | "title" | "body" | "hashtags">>,
+    options?: { manualCopy?: string }
+  ) {
     const video = this.requireVideo(videoId);
+    if (typeof options?.manualCopy === "string") {
+      video.manualCopy = options.manualCopy;
+    }
     for (const draft of drafts) {
       const post = video.posts.find((item) => item.platform === draft.platform);
       if (!post) continue;
@@ -236,6 +250,7 @@ export class Store {
   private migrate() {
     this.data.accounts = ensureDefaultAccounts(this.data.accounts);
     this.data.settings ||= structuredClone(initialData.settings);
+    this.data.settings.draftMode = this.data.settings.draftMode === "manual" ? "manual" : "ai";
     this.data.settings.defaultStyle ||= initialData.settings.defaultStyle;
     this.data.settings.defaultPlatforms ||= [...PLATFORMS];
     const previousPlatforms = PLATFORMS.filter(platform => platform !== "wechat");
@@ -244,6 +259,7 @@ export class Store {
       this.data.settings.defaultPlatforms.push("wechat");
     }
     for (const video of this.data.videos) {
+      video.manualCopy ||= "";
       video.covers ||= {
         landscape: null,
         portrait: null

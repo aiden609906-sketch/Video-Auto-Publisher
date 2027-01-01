@@ -4,6 +4,7 @@ import {
   Clipboard,
   Download,
   ExternalLink,
+  FileText,
   FileVideo,
   FolderOpen,
   ImageUp,
@@ -26,11 +27,13 @@ import {
   type AiProvider,
   type AppSettings,
   type DiagnosticSummary,
+  type DraftMode,
   type EnvironmentReport,
   type Platform,
   type PublishOutcome,
   type VideoTask
 } from "../shared/types";
+import { PLATFORMS_MERGE_TITLE_BODY, parseManualCopy } from "../shared/manual-copy";
 import { formatPublishNotice } from "./publish-notice";
 import { resolveSelectedVideoId } from "./selection";
 
@@ -109,12 +112,30 @@ export function App() {
   const [diagnostics, setDiagnostics] = useState<DiagnosticSummary[]>([]);
   const [aiConfig, setAiConfig] = useState<AiConfigView | null>(null);
   const [aiApiKey, setAiApiKey] = useState("");
+  const [manualInputs, setManualInputs] = useState<Record<string, string>>({});
   const [now, setNow] = useState(() => Date.now());
 
   const selected = useMemo(
     () => videos.find((video) => video.id === selectedId) || null,
     [selectedId, videos]
   );
+
+  const activeDraftMode: DraftMode = settings?.draftMode === "manual" ? "manual" : "ai";
+  const activeManualKey = selected?.id || "__unselected__";
+  const activeManualText = manualInputs[activeManualKey] ?? selected?.manualCopy ?? "";
+  const parsedManualPreview = useMemo(() => parseManualCopy(activeManualText), [activeManualText]);
+
+  useEffect(() => {
+    if (!selected) return;
+    setManualInputs((current) => {
+      if (current[selected.id] !== undefined || selected.manualCopy) return current;
+      const pending = current.__unselected__;
+      if (!pending?.trim()) return current;
+      const next = { ...current, [selected.id]: pending };
+      delete next.__unselected__;
+      return next;
+    });
+  }, [selected]);
 
   async function refresh() {
     const [nextSettings, nextVideos, nextAccounts, nextEnvironment, nextDiagnostics] = await Promise.all([
@@ -128,6 +149,7 @@ export function App() {
       current
         ? {
             ...nextSettings,
+            draftMode: current.draftMode,
             defaultStyle: current.defaultStyle,
             defaultPlatforms: current.defaultPlatforms
           }
@@ -180,9 +202,11 @@ export function App() {
           <div>
             <h1>自动发布视频</h1>
             <p>
-              {settings?.aiConfigured
-                ? `${aiProviderPresets[settings.aiProvider].label} · ${settings.aiModel}`
-                : "手动文案模式"}
+              {activeDraftMode === "manual"
+                ? "手动填入文案模式"
+                : settings?.aiConfigured
+                  ? `${aiProviderPresets[settings.aiProvider].label} · ${settings.aiModel}`
+                  : "手动文案模式"}
             </p>
           </div>
         </div>
@@ -393,48 +417,169 @@ export function App() {
           </section>
         )}
 
-        {settings && (
-          <section className="settingsBand">
-            <div className="settingsHead">
-              <Settings size={19} />
-              <div>
-                <strong>AI 标题与正文生成要求</strong>
-                <span>在这里描述文案风格、语气和限制。AI 会根据这些要求生成各平台的标题与正文。</span>
+        {settings && (() => {
+          const isAiMode = activeDraftMode === "ai";
+          const isManualMode = activeDraftMode === "manual";
+          return (
+            <section className="settingsBand" aria-label="文案生成方式选择">
+              <div className={`draftBranchCard ${isAiMode ? "active" : "inactive"}`}>
+                <label className="branchHeader">
+                  <div className="branchTitleGroup">
+                    <input
+                      type="radio"
+                      name="draftMode"
+                      checked={isAiMode}
+                      onChange={() => switchDraftMode("ai")}
+                    />
+                    <Sparkles size={18} />
+                    <div>
+                      <strong>方式一：AI 生成文案</strong>
+                      <span>描述文案风格、语气和限制，点击“生成文案”后才会调用 AI 生成各平台标题与正文（默认不会自动生成）。</span>
+                    </div>
+                  </div>
+                  <span className={`branchStatusPill ${isAiMode ? "active" : ""}`}>
+                    {isAiMode ? "当前已选" : "未启用（点击切换）"}
+                  </span>
+                </label>
+
+                <div className="branchBody" aria-disabled={!isAiMode}>
+                  <div className="aiDraftGrid">
+                    <textarea
+                      aria-label="AI 标题与正文生成要求"
+                      disabled={!isAiMode}
+                      placeholder="例如：语言简洁自然，突出实用价值；标题有吸引力但不夸张；正文避免绝对化表达。"
+                      value={settings.defaultStyle}
+                      onChange={(event) => setSettings({ ...settings, defaultStyle: event.target.value })}
+                      onBlur={() => isAiMode && saveDefaultSettings()}
+                    />
+                    <div className="styleActions">
+                      <button
+                        disabled={!isAiMode || busy === "settings"}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => saveDefaultSettings(true)}
+                      >
+                        {busy === "settings" ? <Loader2 className="spin" size={16} /> : <Save size={16} />}
+                        保存生成要求
+                      </button>
+                      <button
+                        className="generateDraftButton"
+                        disabled={!isAiMode || !selected || busy === `gen-${selected?.id}`}
+                        onClick={() =>
+                          selected &&
+                          run(
+                            `gen-${selected.id}`,
+                            () => api(`/api/videos/${selected.id}/generate`, { method: "POST" }),
+                            "文案已生成"
+                          )
+                        }
+                      >
+                        {busy === `gen-${selected?.id}` ? <Loader2 className="spin" size={16} /> : <Sparkles size={16} />}
+                        生成文案
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
-            <textarea
-              aria-label="AI 标题与正文生成要求"
-              placeholder="例如：语言简洁自然，突出实用价值；标题有吸引力但不夸张；正文避免绝对化表达。"
-              value={settings.defaultStyle}
-              onChange={(event) => setSettings({ ...settings, defaultStyle: event.target.value })}
-              onBlur={() => saveDefaultSettings()}
-            />
-            <div className="styleActions">
-              <button
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => saveDefaultSettings(true)}
-              >
-                {busy === "settings" ? <Loader2 className="spin" size={16} /> : <Save size={16} />}
-                保存生成要求
-              </button>
-              <button
-                className="generateDraftButton"
-                disabled={!selected || busy === `gen-${selected?.id}`}
-                onClick={() =>
-                  selected &&
-                  run(
-                    `gen-${selected.id}`,
-                    () => api(`/api/videos/${selected.id}/generate`, { method: "POST" }),
-                    "文案已生成"
-                  )
-                }
-              >
-                {busy === `gen-${selected?.id}` ? <Loader2 className="spin" size={16} /> : <Sparkles size={16} />}
-                生成文案
-              </button>
-            </div>
-          </section>
-        )}
+
+              <div className={`draftBranchCard ${isManualMode ? "active" : "inactive"}`}>
+                <label className="branchHeader">
+                  <div className="branchTitleGroup">
+                    <input
+                      type="radio"
+                      name="draftMode"
+                      checked={isManualMode}
+                      onChange={() => switchDraftMode("manual")}
+                    />
+                    <FileText size={18} />
+                    <div>
+                      <strong>方式二：手动填入文案（自动识别并分配全平台）</strong>
+                      <span>填入一份文案，自动按空白行识别标题、正文与标签并同步至所有平台；不区分标题与正文的平台自动合并。</span>
+                    </div>
+                  </div>
+                  <span className={`branchStatusPill ${isManualMode ? "active" : ""}`}>
+                    {isManualMode ? "当前已选" : "未启用（点击切换）"}
+                  </span>
+                </label>
+
+                <div className="branchBody" aria-disabled={!isManualMode}>
+                  <div className="manualCopyGrid">
+                    <div className="manualInputPane">
+                      <textarea
+                        className="manualCopyTextarea"
+                        aria-label="手动填入完整文案"
+                        disabled={!isManualMode}
+                        placeholder={"第一行输入视频标题\n\n空一行后输入正文内容（支持多行或多段正文）\n\n#标签1 #标签2 #标签3 #标签4 #标签5"}
+                        value={activeManualText}
+                        onChange={(event) => updateManualInput(event.target.value)}
+                        onBlur={() => isManualMode && saveManualDraft()}
+                      />
+                      <div className="manualActions">
+                        <button
+                          className="generateDraftButton"
+                          disabled={!isManualMode || !selected || !activeManualText.trim() || busy === `manual-${selected?.id}`}
+                          onClick={() => applyManualCopy()}
+                        >
+                          {busy === `manual-${selected?.id}` ? <Loader2 className="spin" size={16} /> : <Sparkles size={16} />}
+                          识别并分配到所有平台
+                        </button>
+                        <button
+                          disabled={!isManualMode || !selected || busy === `manual-save-${selected?.id}`}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => saveManualDraft(true)}
+                        >
+                          {busy === `manual-save-${selected?.id}` ? <Loader2 className="spin" size={16} /> : <Save size={16} />}
+                          保存草稿
+                        </button>
+                        <button
+                          disabled={!isManualMode || !activeManualText}
+                          onClick={() => updateManualInput("")}
+                        >
+                          <Trash2 size={16} />
+                          清空
+                        </button>
+                      </div>
+                    </div>
+
+                    <aside className="manualGuideCard" aria-label="手动文案格式提示">
+                      <strong>输入格式提示（以空白行作为分界）</strong>
+                      <div className="manualFormatSample">
+                        <div><span className="sampleBadge">第 1 段</span>第一行输入<strong>标题</strong></div>
+                        <div className="sampleBlank">── 空白行（回车空一行） ──</div>
+                        <div><span className="sampleBadge">中间段</span>输入<strong>正文</strong>（支持多行或多段）</div>
+                        <div className="sampleBlank">── 空白行（回车空一行） ──</div>
+                        <div><span className="sampleBadge">末尾段</span>输入带井号<strong>标签</strong>：<code>#标签1 #标签2</code></div>
+                      </div>
+                      <p className="manualRuleNote">
+                        分配规则：自动同步至全部平台；不区分标题与正文的平台（<strong>快手</strong>）将自动把标题和正文合并；标签按平台上限取最大数量（快手最多 4 个、抖音最多 5 个、B站最多 10 个）。
+                      </p>
+                      {activeManualText.trim() && (
+                        <div className="manualPreviewBox">
+                          <strong>实时识别预览</strong>
+                          <div className="previewRow">
+                            <span>标题</span>
+                            <p>{parsedManualPreview.title || "（无）"}</p>
+                          </div>
+                          <div className="previewRow">
+                            <span>正文</span>
+                            <p>{parsedManualPreview.body || "（无）"}</p>
+                          </div>
+                          <div className="previewRow">
+                            <span>标签 ({parsedManualPreview.hashtags.length})</span>
+                            <p>
+                              {parsedManualPreview.hashtags.length
+                                ? parsedManualPreview.hashtags.map((tag) => `#${tag}`).join(" ")
+                                : "（无）"}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </aside>
+                  </div>
+                </div>
+              </div>
+            </section>
+          );
+        })()}
 
         {selected ? (
           <div className="postGrid">
@@ -511,16 +656,20 @@ export function App() {
                   </div>
                 </div>
 
+                {!(PLATFORMS_MERGE_TITLE_BODY.has(post.platform) && !post.title.trim()) && (
+                  <label className="field">
+                    标题
+                    <input
+                      value={post.title}
+                      onChange={(event) => patchLocal(selected.id, post.platform, { title: event.target.value })}
+                      onBlur={() => savePost(selected.id, post.platform)}
+                    />
+                  </label>
+                )}
                 <label className="field">
-                  标题
-                  <input
-                    value={post.title}
-                    onChange={(event) => patchLocal(selected.id, post.platform, { title: event.target.value })}
-                    onBlur={() => savePost(selected.id, post.platform)}
-                  />
-                </label>
-                <label className="field">
-                  正文
+                  {PLATFORMS_MERGE_TITLE_BODY.has(post.platform) && !post.title.trim()
+                    ? "正文（标题与正文已合并）"
+                    : "正文"}
                   <textarea
                     className="bodyInput"
                     value={post.body}
@@ -663,6 +812,62 @@ export function App() {
     );
   }
 
+  function switchDraftMode(draftMode: DraftMode) {
+    if (!settings || settings.draftMode === draftMode) return;
+    setSettings({ ...settings, draftMode });
+    void api("/api/settings", {
+      method: "PATCH",
+      body: JSON.stringify({ draftMode })
+    }).catch((error) =>
+      setNotice({ type: "error", text: error instanceof Error ? error.message : "切换文案模式失败" })
+    );
+  }
+
+  function updateManualInput(value: string) {
+    setManualInputs((current) => ({
+      ...current,
+      [activeManualKey]: value
+    }));
+  }
+
+  function saveManualDraft(showNotice = false) {
+    if (!selected) return;
+    const text = manualInputs[selected.id];
+    if (text === undefined && !showNotice) return;
+    const manualCopy = text ?? selected.manualCopy ?? "";
+    if (!showNotice && manualCopy === (selected.manualCopy ?? "")) return;
+    void run(
+      `manual-save-${selected.id}`,
+      () =>
+        api(`/api/videos/${selected.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ manualCopy })
+        }),
+      showNotice ? "手动文案草稿已保存" : undefined
+    );
+  }
+
+  async function applyManualCopy() {
+    if (!selected) return;
+    const rawCopy = activeManualText;
+    if (!rawCopy.trim()) {
+      setNotice({ type: "error", text: "请先填入文案内容" });
+      return;
+    }
+    await run(
+      `manual-${selected.id}`,
+      async () => {
+        const updated = await api<VideoTask>(`/api/videos/${selected.id}/manual-copy`, {
+          method: "POST",
+          body: JSON.stringify({ rawCopy })
+        });
+        setManualInputs((current) => ({ ...current, [selected.id]: rawCopy }));
+        return updated;
+      },
+      "文案已识别并分配到所有平台"
+    );
+  }
+
   function saveDefaultSettings(showNotice = false) {
     if (!settings) return;
     void run(
@@ -671,6 +876,7 @@ export function App() {
         api("/api/settings", {
           method: "PATCH",
           body: JSON.stringify({
+            draftMode: settings.draftMode,
             defaultStyle: settings.defaultStyle
           })
         }),

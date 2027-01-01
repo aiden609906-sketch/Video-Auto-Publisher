@@ -23,7 +23,7 @@ async function withPage(html: string, run: (page: Page) => Promise<void>) {
   try { const page = await browser.newPage(); await page.route("https://channels.weixin.qq.com/**", route => route.fulfill({ contentType: "text/html", body: html })); await page.goto("https://channels.weixin.qq.com/platform/post/create"); await run(page); }
   finally { await browser.close(); }
 }
-const form = '<input placeholder="添加短标题" maxlength="16"><div class="input-editor" contenteditable="true"></div><label><input type="checkbox">内容由AI生成</label><button onclick="window.published=true">发表</button>';
+const form = '<input placeholder="添加短标题" maxlength="16"><div class="input-editor" contenteditable="true"></div><div><span>视频标注</span><select><option>选择视频标注</option><option>含AI生成内容</option></select></div><button onclick="window.published=true">发表</button>';
 
 test("wechat fills and verifies short title, description, topics, declaration without publishing", async () => {
   await withPage(form, async page => {
@@ -104,6 +104,7 @@ test("wechat workflow verifies a selected video and both covers, ignoring a hidd
     await writeFile(cover, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII=", "base64"));
     await withPage(`
       <input type="file" accept="video/*">
+      <video src="blob:verified-video"></video>
       ${form}
       <div class="weui-desktop-dialog" style="display:none">编辑封面</div>
       <div class="horizontal-cover-wrap"><img src="data:image/png;base64,old"><button class="edit-btn">编辑横封面</button></div>
@@ -135,6 +136,89 @@ test("wechat workflow verifies a selected video and both covers, ignoring a hidd
         assert.match(await page.locator(`.${region}-cover-wrap img`).getAttribute("src") || "", /^blob:/);
       }
       assert.equal(await page.evaluate(() => (window as unknown as { published?: boolean }).published), undefined);
+    });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+
+test("wechat continues after upload input resets and waits for slow processing", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "wechat-reset-input-"));
+  try {
+    const file = path.join(dir, "test.mp4"); await writeFile(file, "fixture");
+    await withPage(`<input type="file" accept="video/*" onchange="this.value=''; document.querySelector('#status').textContent='正在上传'; setTimeout(()=>{document.querySelector('#status').textContent='上传完成';document.querySelector('#form').hidden=false},250)"><div class="media-status-content" id="status"></div><div id="form" hidden>${form}</div>`, async page => {
+      const stages: string[] = [];
+      const adapter = new WechatAdapter(page, { onStageStart: stage => stages.push(stage) }, 100, { timeoutMs: 1500, pollMs: 30 });
+      const result = await new PublishWorkflow(adapter).run({ ...input, filePath: file });
+      assert.equal(result.status, "complete", JSON.stringify(result.stages));
+      assert.equal(await page.locator('input[type="file"]').inputValue(), "");
+      assert.equal(await page.locator("select").inputValue(), "含AI生成内容");
+      assert.ok(stages.includes("body"));
+      assert.equal(await page.evaluate(() => (window as unknown as { published?: boolean }).published), undefined);
+    });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("wechat selects and verifies the custom video-label dropdown", async () => {
+  await withPage(`<div><span>视频标注</span><button role="combobox" id="label">选择视频标注</button><div role="listbox" hidden><div role="option">含AI生成内容</div></div></div><script>document.querySelector('#label').onclick=()=>document.querySelector('[role=listbox]').hidden=false;document.querySelector('[role=option]').onclick=()=>{document.querySelector('#label').textContent='含AI生成内容';document.querySelector('[role=listbox]').hidden=true;}</script>`, async page => {
+    const result = await new WechatAdapter(page, {}, 200).runStage("declaration", input);
+    assert.equal(result.status, "succeeded", result.detail);
+    assert.equal(await page.locator('#label').innerText(), "含AI生成内容");
+  });
+});
+
+test("wechat does not confuse an open option menu with a selected video label", async () => {
+  await withPage(`<div><span>视频标注</span><button role="combobox">选择视频标注</button><div role="listbox"><div role="option">含AI生成内容</div></div></div>`, async page => {
+    const result = await new WechatAdapter(page, {}, 50).runStage("declaration", input);
+    assert.equal(result.status, "failed");
+  });
+});
+
+test("wechat opens masked edit controls in a shadow tree and sets distinct covers", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "wechat-shadow-"));
+  try {
+    const video = path.join(dir, "test.mp4");
+    const portrait = path.join(dir, "portrait.png");
+    const landscape = path.join(dir, "landscape.png");
+    await writeFile(video, "fixture");
+    for (const file of [portrait, landscape]) {
+      await writeFile(file, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII=", "base64"));
+    }
+    await withPage(`
+      <input type="file" accept="video/*">
+      ${form}
+      <div id="host"></div>
+      <script>
+        const root = document.querySelector("#host").attachShadow({mode:"open"});
+        document.querySelector("input[type=file]").onchange = () => {
+          for (const label of ["分享卡片", "个人主页卡片"]) {
+            const card = document.createElement("section");
+            const side = label === "分享卡片" ? "horizontal" : "vertical";
+            card.innerHTML = '<img><div style="position:relative;width:120px;height:36px">' +
+              '<div class="edit-btn edit-btn-zIndex">编辑</div>' +
+              '<div class="weui-desktop-popover__wrp popover-wrap"><div class="' + side +
+              '-mask-layer" style="position:absolute;inset:0;z-index:10"></div></div></div><span>' + label + '</span>';
+            root.append(card);
+            card.querySelector(".edit-btn").onclick = () => {
+              const panel = document.createElement("div");
+              panel.setAttribute("role","dialog");
+              panel.innerHTML = '<input type="file" accept="image/*"><img><button>完成</button>';
+              root.append(panel);
+              const picker = panel.querySelector("input");
+              picker.onchange = () => panel.querySelector("img").src = URL.createObjectURL(picker.files[0]);
+              panel.querySelector("button").onclick = () => {
+                card.querySelector("img").src = panel.querySelector("img").src;
+                card.dataset.file = picker.files[0].name;
+                panel.remove();
+              };
+            };
+          }
+        };
+      </script>`, async page => {
+      const adapter = new WechatAdapter(page, {}, 2000, { timeoutMs: 4000, pollMs: 60 });
+      const outcome = await new PublishWorkflow(adapter).run({ ...input, filePath: video, covers: { portrait, landscape } });
+      assert.equal(outcome.status, "complete", JSON.stringify(outcome.stages));
+      assert.equal(await page.locator("section").filter({ hasText: "分享卡片" }).getAttribute("data-file"), "landscape.png");
+      assert.equal(await page.locator("section").filter({ hasText: "个人主页卡片" }).getAttribute("data-file"), "portrait.png");
     });
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

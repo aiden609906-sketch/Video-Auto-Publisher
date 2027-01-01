@@ -18,6 +18,7 @@ export type PublishOutcome = {
   adapterVersion: string;
 };
 export type CoverOrientation = "landscape" | "portrait";
+export type DraftMode = "ai" | "manual";
 export type VideoStatus = "detected" | "drafting" | "ready" | "opened" | "posted" | "failed";
 export type PostStatus = "pending" | "ready" | "opened" | "posted" | "failed" | "skipped";
 
@@ -65,6 +66,7 @@ export interface VideoTask {
   sha256: string;
   status: VideoStatus;
   note: string;
+  manualCopy?: string;
   covers: VideoCovers;
   createdAt: string;
   updatedAt: string;
@@ -77,6 +79,7 @@ export interface AppSettings {
   aiConfigured: boolean;
   aiProvider: AiProvider;
   aiModel: string;
+  draftMode: DraftMode;
   defaultStyle: string;
   defaultPlatforms: Platform[];
 }
@@ -85,7 +88,9 @@ export interface AppData {
   version: 1;
   accounts: AccountProfile[];
   videos: VideoTask[];
-  settings: Pick<AppSettings, "defaultStyle" | "defaultPlatforms">;
+  settings: Pick<AppSettings, "defaultStyle" | "defaultPlatforms"> & {
+    draftMode?: DraftMode;
+  };
 }
 
 export interface GeneratedPost {
