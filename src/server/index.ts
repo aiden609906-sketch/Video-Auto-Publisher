@@ -15,10 +15,12 @@ import { PublishAccountBusyError } from "./publish/account-lock.js";
 import { mapPublishOutcome, normalizePublishOutcome } from "./publish/result-mapping.js";
 import { VideoScanner } from "./scanner.js";
 import { Store } from "./store.js";
+import { buildManualDrafts, parseManualCopy } from "../shared/manual-copy.js";
 import {
   PLATFORMS,
   type AiConfigUpdate,
   type CoverOrientation,
+  type DraftMode,
   type Platform,
   type PostStatus,
   type VideoStatus,
@@ -74,13 +76,9 @@ async function generateDrafts(videoId: string) {
   }
 }
 
-const scanner = new VideoScanner(config.inboxDir, store, async (video) => {
-  try {
-    await generateDrafts(video.id);
-  } catch (error) {
-    console.error("[draft]", error);
-  }
-});
+// Do not auto-trigger AI draft generation on startup or folder scan;
+// drafts are generated only when the user explicitly clicks the action button.
+const scanner = new VideoScanner(config.inboxDir, store);
 await scanner.start();
 
 app.use(express.json({ limit: "1mb" }));
@@ -170,13 +168,16 @@ app.post("/api/browser-profiles/reset", async (req, res) => {
 });
 
 app.patch("/api/settings", async (req, res) => {
-  const { defaultStyle, defaultPlatforms } = req.body as {
+  const { draftMode, defaultStyle, defaultPlatforms } = req.body as {
+    draftMode?: DraftMode;
     defaultStyle?: string;
     defaultPlatforms?: Platform[];
   };
   const validPlatforms = defaultPlatforms?.filter((platform) => PLATFORMS.includes(platform));
+  const validDraftMode = draftMode === "ai" || draftMode === "manual" ? draftMode : undefined;
   res.json(
     await store.updateSettings({
+      ...(validDraftMode ? { draftMode: validDraftMode } : {}),
       ...(typeof defaultStyle === "string" ? { defaultStyle: defaultStyle.trim() } : {}),
       ...(validPlatforms ? { defaultPlatforms: validPlatforms } : {})
     })
@@ -193,10 +194,15 @@ app.post("/api/scan", async (_req, res) => {
 });
 
 app.patch("/api/videos/:id", async (req, res) => {
-  const { note, status } = req.body as { note?: string; status?: VideoStatus };
+  const { note, manualCopy, status } = req.body as {
+    note?: string;
+    manualCopy?: string;
+    status?: VideoStatus;
+  };
   res.json(
     await store.updateVideo(param(req.params.id), {
       ...(typeof note === "string" ? { note } : {}),
+      ...(typeof manualCopy === "string" ? { manualCopy } : {}),
       ...(status ? { status } : {})
     })
   );
@@ -204,6 +210,18 @@ app.patch("/api/videos/:id", async (req, res) => {
 
 app.post("/api/videos/:id/generate", async (req, res) => {
   res.json(await generateDrafts(param(req.params.id)));
+});
+
+app.post("/api/videos/:id/manual-copy", async (req, res) => {
+  const video = requireVideo(param(req.params.id));
+  const rawCopy = typeof req.body?.rawCopy === "string" ? req.body.rawCopy : "";
+  if (!rawCopy.trim()) throw new Error("请先填入文案内容");
+  const parsed = parseManualCopy(rawCopy);
+  if (!parsed.title && !parsed.body && parsed.hashtags.length === 0) {
+    throw new Error("未能识别到有效的标题、正文或标签");
+  }
+  const drafts = buildManualDrafts(parsed);
+  res.json(await store.applyDrafts(video.id, drafts, { manualCopy: rawCopy }));
 });
 
 app.get("/api/videos/:id/covers/:orientation/file", async (req, res) => {

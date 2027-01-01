@@ -6,5 +6,9 @@ export function formatPostText(post: PlatformPost) {
     .filter(Boolean)
     .map((tag) => `#${tag}`)
     .join(" ");
-  return [post.title.trim(), post.body.trim(), tags].filter(Boolean).join("\n\n");
+  const title = post.title.trim();
+  const body = post.body.trim();
+  const parts =
+    post.platform === "kuaishou" && title && body.startsWith(title) ? [body, tags] : [title, body, tags];
+  return parts.filter(Boolean).join("\n\n");
 }

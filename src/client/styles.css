@@ -482,39 +482,142 @@ select:focus {
 }
 
 .settingsBand {
-  border-top: 1px solid #dce2e5;
-  border-bottom: 1px solid #dce2e5;
-  padding: 14px 0;
   margin-bottom: 18px;
-  display: grid;
-  grid-template-columns: minmax(280px, 1fr) auto;
-  gap: 12px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.settingsHead {
-  grid-column: 1 / -1;
+.draftBranchCard {
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.draftBranchCard.active {
+  background: #ffffff;
+  border: 1.5px solid #3a8776;
+  box-shadow: 0 2px 8px rgba(47, 125, 112, 0.08);
+}
+
+.draftBranchCard.inactive {
+  background: #e9edef;
+  border: 1px solid #cfd6da;
+}
+
+.branchHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.branchTitleGroup {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  min-width: 0;
+  flex: 1 1 280px;
 }
 
-.settingsHead svg {
+.branchTitleGroup input[type="radio"] {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  accent-color: #2f7d70;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.branchTitleGroup svg {
   color: #2f7d70;
   flex: 0 0 auto;
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
-.settingsHead strong,
-.settingsHead span {
+.draftBranchCard.inactive .branchTitleGroup svg {
+  color: #7b878e;
+}
+
+.branchTitleGroup strong,
+.branchTitleGroup span {
   display: block;
 }
 
-.settingsHead span {
+.branchTitleGroup strong {
+  font-size: 15px;
+  color: #20242a;
+}
+
+.draftBranchCard.inactive .branchTitleGroup strong {
+  color: #5f6b72;
+}
+
+.branchTitleGroup span {
   color: #69747b;
   font-size: 13px;
   line-height: 1.5;
   margin-top: 3px;
+}
+
+.draftBranchCard.inactive .branchTitleGroup span {
+  color: #828e95;
+}
+
+.branchStatusPill {
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  background: #dce2e5;
+  color: #59656c;
+  flex: 0 0 auto;
+}
+
+.branchStatusPill.active {
+  background: #e3f3ee;
+  color: #176344;
+}
+
+.draftBranchCard.inactive .branchHeader:hover .branchStatusPill {
+  background: #d0dbd9;
+  color: #20302d;
+}
+
+.branchBody {
+  min-width: 0;
+}
+
+.draftBranchCard.inactive .branchBody {
+  opacity: 0.5;
+  filter: grayscale(1);
+  cursor: not-allowed;
+  user-select: none;
+}
+
+.draftBranchCard.inactive textarea,
+.draftBranchCard.inactive button,
+.draftBranchCard.inactive .manualGuideCard {
+  background: #e2e7e9;
+  border-color: #c8d0d4;
+  color: #7d888f;
+  cursor: not-allowed;
+}
+
+.aiDraftGrid {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) auto;
+  gap: 12px;
+  align-items: start;
 }
 
 .settingsBand textarea {
@@ -523,6 +626,127 @@ select:focus {
   resize: vertical;
   padding: 9px 10px;
   line-height: 1.5;
+}
+
+.manualCopyGrid {
+  display: grid;
+  grid-template-columns: minmax(300px, 1.25fr) minmax(260px, 0.95fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.manualInputPane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.settingsBand textarea.manualCopyTextarea {
+  min-height: 186px;
+  line-height: 1.55;
+}
+
+.manualActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.manualGuideCard {
+  background: #ffffff;
+  border: 1px solid #dce2e5;
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.manualGuideCard > strong {
+  font-size: 13px;
+  color: #20302d;
+}
+
+.manualFormatSample {
+  background: #f5f8f8;
+  border: 1px dashed #c8d4d7;
+  border-radius: 7px;
+  padding: 10px 11px;
+  font-size: 12.5px;
+  color: #364349;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  line-height: 1.45;
+}
+
+.sampleBadge {
+  display: inline-block;
+  background: #e4f1ee;
+  color: #1d6b5b;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  margin-right: 7px;
+}
+
+.sampleBlank {
+  color: #829197;
+  font-size: 11.5px;
+  padding-left: 2px;
+}
+
+.manualFormatSample code {
+  background: #eaf0f1;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 12px;
+  color: #1f5c4f;
+}
+
+.manualRuleNote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #606d74;
+}
+
+.manualPreviewBox {
+  border-top: 1px solid #e4eaec;
+  padding-top: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.manualPreviewBox > strong {
+  font-size: 12px;
+  color: #2f7d70;
+}
+
+.previewRow {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.previewRow span {
+  color: #69747b;
+  font-weight: 550;
+}
+
+.previewRow p {
+  margin: 0;
+  color: #20242a;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 68px;
+  overflow-y: auto;
 }
 
 .styleActions {
@@ -694,7 +918,8 @@ select:focus {
   }
 
   .topbar,
-  .settingsBand,
+  .aiDraftGrid,
+  .manualCopyGrid,
   .aiBand {
     grid-template-columns: 1fr;
     flex-direction: column;

@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import clipboard from "clipboardy";
@@ -185,7 +185,7 @@ export class Publisher {
       await this.copy(post);
       const context = await this.getContext(platform, accountId);
       const page = await createWorkflowPage(context, PLATFORM_URLS[platform]);
-      const removeFileChooserGuard = this.installFileChooserGuard(page, filePath, covers);
+      const removeFileChooserGuard = platform === "wechat" ? () => {} : this.installFileChooserGuard(page, filePath, covers);
 
       try {
       await page.goto(PLATFORM_URLS[platform], { waitUntil: "domcontentloaded", timeout: 45_000 });
@@ -193,7 +193,13 @@ export class Publisher {
 
       if (platform === "wechat") {
         const adapter = new WechatAdapter(page, {
-          onStageStart: (stage) => reportProgress(`微信视频号：${stage}`)
+          onStageStart: (stage) => reportProgress(`微信视频号：${({ page: "检查发布页", video: "上传视频", title: "填写短标题", body: "填写描述", topics: "检查话题", cover: "上传双比例封面", declaration: "选择含AI生成内容", ready: "检查发布状态" })[stage]}`),
+          onProgress: reportProgress,
+          onUploadState: async (state) => {
+            const directory = path.resolve(this.profilesDir, "..", "diagnostics");
+            await mkdir(directory, { recursive: true });
+            await writeFile(path.join(directory, "wechat-live-state.json"), JSON.stringify({ at: new Date().toISOString(), adapterVersion: WECHAT_ADAPTER_VERSION, state }, null, 2));
+          }
         });
         const outcome = await new PublishWorkflow(adapter).run({
           platform, accountId, filePath, post: { ...post, platform }, covers
@@ -287,7 +293,8 @@ export class Publisher {
     const platformHashtags = hashtagsForPlatform(platform, post.hashtags);
     const platformPost = { ...post, hashtags: platformHashtags };
     const bodyPrefilled = await this.tryFillBody(page, platform, platformPost);
-    const titlePrefilled = platform === "kuaishou" ? bodyPrefilled && Boolean(post.title.trim()) : standaloneTitlePrefilled;
+    const titlePrefilled =
+      platform === "kuaishou" ? bodyPrefilled && Boolean(post.title.trim() || post.body.trim()) : standaloneTitlePrefilled;
     reportProgress("\u6b63\u5728\u5904\u7406\u5e73\u53f0\u72ec\u7acb\u8bdd\u9898\u8f93\u5165");
     const explicitTagsPrefilled = await this.tryFillTags(page, platform, platformHashtags);
     const tagsPrefilled = explicitTagsPrefilled || (bodyPrefilled && platformHashtags.length > 0);
@@ -464,7 +471,12 @@ export class Publisher {
 
   private async tryFillBody(page: Page, platform: Platform, post: PlatformPost, timeoutMs = platform === "douyin" ? 10_000 : 75_000) {
     const tags = hashtagsForPlatform(platform, post.hashtags).map((tag) => `#${tag}`).join(" ");
-    const content = platform === "kuaishou" ? [post.title.trim(), post.body.trim(), tags] : [post.body.trim(), tags];
+    const titleText = post.title.trim();
+    const bodyText = post.body.trim();
+    const content =
+      platform === "kuaishou"
+        ? [titleText && !bodyText.startsWith(titleText) ? titleText : "", bodyText, tags]
+        : [bodyText, tags];
     const body = content.filter(Boolean).join(platform === "douyin" ? " " : "\n");
     if (!body.trim()) return false;
     if (platform === "douyin") return this.tryFillDouyinBodyAndTopics(page, post, timeoutMs);

@@ -37,12 +37,30 @@ test('Mac launcher serializes concurrent starts and stops only its recorded serv
     await launch('stop');
     await assert.rejects(fetch(`http://127.0.0.1:${port}/api/health`));
     serverPid = undefined;
+    await writeFile(path.join(root,'src/server/index.ts'),`
+      import http from 'node:http';
+      process.on('SIGTERM', () => {});
+      http.createServer((q,s)=>s.end('{"ok":true}')).listen(${port},'127.0.0.1');
+    `);
+    await launch('start');
+    const stateFile = path.join(root,'data/mac-server.json');
+    serverPid = JSON.parse(await readFile(stateFile,'utf8')).pid;
+    assert.match((await launch('stop')).stdout,/强制停止/);
+    await assert.rejects(readFile(stateFile), {code:'ENOENT'});
+    await assert.rejects(fetch(`http://127.0.0.1:${port}/api/health`));
+    serverPid = undefined;
+    await new Promise(resolve => portProbe.listen(port,'127.0.0.1',resolve));
+    await writeFile(stateFile,JSON.stringify({pid:process.pid,url:`http://127.0.0.1:${port}`}));
+    await assert.rejects(launch('stop'), /端口.*仍被占用/);
+    assert.equal(JSON.parse(await readFile(stateFile,'utf8')).pid,process.pid);
+    await new Promise(resolve => portProbe.close(resolve));
     unrelated = spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});
     await writeFile(path.join(root,'data/mac-server.json'),JSON.stringify({pid:unrelated.pid}));
     await launch('stop');
     process.kill(unrelated.pid,0);
   } finally {
-    if(serverPid) try {process.kill(serverPid);} catch {}
+    if(portProbe.listening) portProbe.close();
+    if(serverPid) try {process.kill(serverPid,'SIGKILL');} catch {}
     unrelated?.kill();
     await rm(root,{recursive:true,force:true});
   }
